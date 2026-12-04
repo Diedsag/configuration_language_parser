@@ -111,7 +111,7 @@ def test_dict_mixed_values() -> None:
     ) == {
         "num": VAR_A,
         "text": "hi",
-        "sub": {"k": 1},
+        "sub": {"k": NESTED_X1},
     }
 
 
