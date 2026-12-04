@@ -6,6 +6,7 @@
 """
 import sys
 from lark import Lark, Transformer, v_args, Discard
+from lark.exceptions import VisitError
 
 conf_grammar = r"""
     ?start: dict
@@ -144,4 +145,7 @@ def parse(line: str):
         LangError: если найдена семантическая ошибка (необъявленная переменная и т.д.)
     """
     conf_parser = Lark(conf_grammar, parser='lalr')
-    return ConfTransformer().transform(conf_parser.parse(line))
+    try:
+        return ConfTransformer().transform(conf_parser.parse(line))
+    except VisitError as e:
+        raise e.orig_exc from None
