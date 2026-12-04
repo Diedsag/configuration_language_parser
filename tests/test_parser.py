@@ -1,4 +1,4 @@
-﻿"""Тесты модуля разбора конфигурационного языка (вариант 26)."""
+"""Тесты модуля разбора конфигурационного языка (вариант 26)."""
 
 import pytest
 from lark.exceptions import UnexpectedToken, UnexpectedCharacters
@@ -28,6 +28,17 @@ ERR_ORD_LEN = "Ord is used only for single-character strings"
 ERR_ADD_TYPES = "Addition is allowed only between numbers"
 ERR_STACK_EXTRA = "Expression is incorrect"
 ERR_PRINT_EMPTY = "Not enough operands for print"
+NUM_Y = 79
+SUM_WITH_VAR = 46
+SUM_CHAIN = 10
+DEEP_C = 99
+NUM_X3 = 551
+VAR_REDECLARED = 2
+VAR_NESTED = 2
+ORD_A = 65
+ORD_A_PLUS_ONE = 66
+ERR_ADD_EMPTY = "Not enough operands for addition"
+ERR_ORD_EMPTY = "Not enough operands for ord"
 
 
 
@@ -40,7 +51,7 @@ def test_num_multiple() -> None:
     """Несколько чисел в одном словаре."""
     assert parse(
         "begin x := 13; y := 79; end"
-    ) == {"x": NUM_MULTI, "y": 79}
+    ) == {"x": NUM_MULTI, "y": NUM_Y}
 
 
 def test_num_large() -> None:
@@ -70,7 +81,7 @@ def test_dict_flat() -> None:
     """Плоский словарь с тремя парами."""
     assert parse(
         "begin x := 1; y := 3; z := 5; end"
-    ) == {"x": 1, "y": 3, "z": 5}
+    ) == {"x": NESTED_X1, "y": NESTED_X2, "z": NESTED_X3}
 
 
 def test_dict_nested() -> None:
@@ -90,7 +101,7 @@ def test_dict_deep_three_levels() -> None:
     """Словарь в словаре в словаре (3 уровня вложенности)."""
     assert parse(
         "begin a := begin b := begin c := 99; end; end; end"
-    ) == {"a": {"b": {"c": 99}}}
+    ) == {"a": {"b": {"c": DEEP_C}}}
 
 
 def test_dict_mixed_values() -> None:
@@ -98,7 +109,7 @@ def test_dict_mixed_values() -> None:
     assert parse(
         'begin num := 42; text := "hi"; sub := begin k := 1; end; end'
     ) == {
-        "num": 42,
+        "num": VAR_A,
         "text": "hi",
         "sub": {"k": 1},
     }
@@ -123,7 +134,7 @@ def test_var_numbers() -> None:
     """Две числовые константы, использованные в выражениях."""
     assert parse(
         "var a 13\nvar b 6\nbegin x := |a|; y := |b|; end"
-    ) == {"x": 13, "y": 6}
+    ) == {"x": NUM_MULTI, "y": VAR_B}
 
 
 def test_var_string() -> None:
@@ -137,7 +148,7 @@ def test_var_dict() -> None:
     """Словарь как константа."""
     assert parse(
         "var cfg begin k := 10; end\nbegin x := |cfg|; end"
-    ) == {"x": {"k": 10}}
+    ) == {"x": {"k": SUM_CHAIN}}
 
 
 def test_var_scope_isolation() -> None:
@@ -160,14 +171,14 @@ def test_plus_with_var() -> None:
     """Сложение литерала и константы."""
     assert parse(
         "var a 42\nbegin x := |1 3 + a +|; end"
-    ) == {"x": 46}
+    ) == {"x": SUM_WITH_VAR}
 
 
 def test_plus_chain() -> None:
     """Цепочка из трёх сложений."""
     assert parse(
         "begin x := |1 2 + 3 + 4 +|; end"
-    ) == {"x": 10}
+    ) == {"x": SUM_CHAIN}
 
 
 
@@ -191,7 +202,7 @@ def test_print_keeps_value() -> None:
     result = parse(
         "var a 42\nbegin x := |1 3 + print a +|; end"
     )
-    assert result == {"x": 46}
+    assert result == {"x": SUM_WITH_VAR}
 
 
 def test_print_stderr_content(capsys) -> None:
@@ -228,16 +239,20 @@ def test_comb_nested_dict_calc() -> None:
         "x": {
             "x1": {"y1": DEEP_Y1, "y2": DEEP_Y2},
             "x2": SUM_COMBINED,
-            "x3": 551,
+            "x3": NUM_X3,
         }
     }
 
 
-def test_comb_var_ord_print() -> None:
+def test_comb_var_ord_print(capsys) -> None:
     """Константа + ord + print в цепочке."""
-    parse(
+    result = parse(
         'var ch "A"\nbegin x := |ch ord print 1 +|; end'
     )
+    assert result == {"x": ORD_A_PLUS_ONE}
+    captured = capsys.readouterr()
+    assert captured.err.strip() == str(ORD_A)
+    assert captured.out == ""
 
 
 
@@ -318,3 +333,44 @@ def test_err_missing_begin() -> None:
         parse(
             "x := 1; end"
         )
+
+def test_dict_empty() -> None:
+    """Пустой словарь допустим."""
+    assert parse("begin end") == {}
+
+
+def test_var_redeclaration() -> None:
+    """Повторное объявление перезаписывает значение."""
+    assert parse(
+        "var a 1\nvar a 2\nbegin x := |a|; end"
+    ) == {"x": VAR_REDECLARED}
+
+
+def test_var_before_nested_dict() -> None:
+    """var перед вложенным словарём (assign* внутри dict)."""
+    assert parse(
+        "begin x := var y 2 begin k := |y|; end; end"
+    ) == {"x": {"k": VAR_NESTED}}
+
+
+def test_err_ord_dict() -> None:
+    """ord() от словаря — ошибка языка, а не TypeError."""
+    with pytest.raises(LangError) as exc_info:
+        parse(
+            "var d begin k := 1; end\nbegin x := |d ord|; end"
+        )
+    assert ERR_ORD_LEN in str(exc_info.value)
+
+
+def test_err_add_empty_stack() -> None:
+    """+ при пустом стеке."""
+    with pytest.raises(LangError) as exc_info:
+        parse("begin x := |+|; end")
+    assert ERR_ADD_EMPTY in str(exc_info.value)
+
+
+def test_err_ord_empty_stack() -> None:
+    """ord при пустом стеке."""
+    with pytest.raises(LangError) as exc_info:
+        parse("begin x := |ord|; end")
+    assert ERR_ORD_EMPTY in str(exc_info.value)
