@@ -54,6 +54,7 @@ class ConfTransformer(Transformer):
     SECOND_FROM_TOP = -2
     TOP = -1
     EXPECTED_STACK_SIZE = 1
+    MIN_ADD_OPERANDS = 2
 
     def __init__(self):
         """Инициализирует пустую таблицу констант."""
@@ -89,7 +90,7 @@ class ConfTransformer(Transformer):
 
     def _add(self, stack):
         """Сложение двух чисел."""
-        if len(stack) < 2:
+        if len(stack) < self.MIN_ADD_OPERANDS:
             raise LangError("Not enough operands for addition")
         x = stack.pop(self.SECOND_FROM_TOP)
         y = stack.pop(self.TOP)
@@ -138,7 +139,8 @@ def parse(line: str):
         Словарь с результатами разбора
 
     Raises:
-        LangError: если найдена семантическая ошибка (необъявленная переменная и т.д.)
+        LangError: если найдена семантическая ошибка
+        (необъявленная переменная и т.д.)
     """
     conf_parser = Lark(conf_grammar, parser='lalr')
     try:
